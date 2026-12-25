@@ -39,8 +39,6 @@ export interface IngredientSpec {
   precision?: 3 | 4 | 5
   /** Примечание (напр. «в фарш», «на поджарку») */
   note?: string
-  /** Пометка спорного коэффициента из аудита Excel */
-  auditNote?: string
 }
 
 export interface SubDishLink {

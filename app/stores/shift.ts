@@ -113,11 +113,20 @@ export const useShiftStore = defineStore('shift', {
           presetRepository.listAll()
         ])
         this.presets = allPresets
-        if (savedShift && savedShift.sheets.length > 0) {
+        if (savedShift) {
           this.shift = savedShift
         } else {
           this.shift = createDefaultShift()
           await shiftRepository.saveShift(this.shift)
+        }
+        const lastId = shiftRepository.getLastActiveSheetId()
+        const isValidLastId = lastId === SUMMARY_SHEET_MEAT_ID
+          || lastId === SUMMARY_SHEET_VEGETABLES_ID
+          || this.shift.sheets.some((s) => s.id === lastId)
+        this.activeSheetId = isValidLastId ? lastId : (this.shift.sheets[0]?.id ?? '')
+      } catch {
+        if (!this.shift) {
+          this.shift = createDefaultShift()
         }
         this.activeSheetId = this.shift.sheets[0]?.id ?? ''
       } finally {
@@ -133,6 +142,7 @@ export const useShiftStore = defineStore('shift', {
 
     setActiveSheet(sheetId: string) {
       this.activeSheetId = sheetId
+      shiftRepository.saveLastActiveSheetId(sheetId)
     },
 
     async addSheetFromPreset(presetId: string) {
@@ -152,7 +162,7 @@ export const useShiftStore = defineStore('shift', {
         showVegetablesSummary: preset.showVegetablesSummary
       }
       this.shift.sheets.push(newSheet)
-      this.activeSheetId = newSheet.id
+      this.setActiveSheet(newSheet.id)
       await this.persistShift()
     },
 
@@ -174,7 +184,7 @@ export const useShiftStore = defineStore('shift', {
         showVegetablesSummary: payload.showVegetablesSummary
       }
       this.shift.sheets.push(newSheet)
-      this.activeSheetId = newSheet.id
+      this.setActiveSheet(newSheet.id)
       await this.persistShift()
     },
 
@@ -217,7 +227,7 @@ export const useShiftStore = defineStore('shift', {
       this.shift.sheets.splice(idx, 1)
       if (this.activeSheetId === sheetId) {
         const fallback = this.shift.sheets[Math.max(0, idx - 1)]
-        this.activeSheetId = fallback?.id ?? ''
+        this.setActiveSheet(fallback?.id ?? '')
       }
       await this.persistShift()
     },

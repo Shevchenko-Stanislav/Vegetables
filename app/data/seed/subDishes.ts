@@ -19,8 +19,7 @@ export const SEED_SUB_DISHES: SubDish[] = [
         id: 'butter',
         name: 'Масло сливочное',
         category: 'dairy',
-        bruttoPerPortion: 0.05,
-        auditNote: 'В Комбо 0.005 на 100 г выхода, в Обедах Липецк — 0.006'
+        bruttoPerPortion: 0.05
       },
       { id: 'sorbate', name: 'Сорбат калия', category: 'spice', bruttoPerPortion: 0.001, precision: 5 },
       { id: 'water', name: 'Вода', category: 'water', bruttoPerPortion: 1.0 },
@@ -40,8 +39,7 @@ export const SEED_SUB_DISHES: SubDish[] = [
         id: 'butter',
         name: 'Масло сливочное',
         category: 'dairy',
-        bruttoPerPortion: 0.06,
-        auditNote: 'В Обедах Липецк 0.006 на 100 г выхода, в Комбо — 0.005'
+        bruttoPerPortion: 0.06
       },
       { id: 'sorbate', name: 'Сорбат калия', category: 'spice', bruttoPerPortion: 0.001, precision: 5 },
       { id: 'water', name: 'Вода', category: 'water', bruttoPerPortion: 1.0 },

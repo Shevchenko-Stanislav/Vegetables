@@ -69,8 +69,7 @@ export const SEED_COMBO_DISHES: Dish[] = [
         name: 'Сорбат калия',
         category: 'spice',
         bruttoPerPortion: 0.0002 * (2 / 3),
-        precision: 5,
-        auditNote: 'Коэффициенты Оливье (Комбо) заданы как 2/3 от базового + майонез'
+        precision: 5
       }
     ]
   },
@@ -196,8 +195,7 @@ export const SEED_COMBO_DISHES: Dish[] = [
         name: 'Карбонад',
         category: 'meat',
         bruttoPerPortion: 0.036,
-        nettoPerPortion: 0.03,
-        auditNote: 'В Комбо Карбонад, в Обедах Липецк — Вырезка'
+        nettoPerPortion: 0.03
       },
       { id: 'sour-cream', name: 'Сметана', category: 'dairy', bruttoPerPortion: 0.02 },
       { id: 'ketchup', name: 'Кетчуп', category: 'grocery', bruttoPerPortion: 0.007 },
@@ -241,8 +239,7 @@ export const SEED_COMBO_DISHES: Dish[] = [
         category: 'vegetable',
         vegetableKey: 'onion',
         bruttoPerPortion: 0.16,
-        nettoPerPortion: 0.013,
-        auditNote: 'В Excel брутто = 0.16 × порции при нетто 0.013 — требуется сверка'
+        nettoPerPortion: 0.013
       },
       { id: 'dill', name: 'Укроп свежий', category: 'vegetable', bruttoPerPortion: 0.0016, nettoPerPortion: 0.0011, precision: 4 },
       { id: 'salt', name: 'Соль', category: 'spice', bruttoPerPortion: 0.0016, nettoPerPortion: 0.0016, precision: 4 },

@@ -136,9 +136,6 @@ function clearPortions() {
             <td class="py-1.5 pl-4 pr-2 text-slate-800">
               <span>{{ ing.spec.name }}</span>
               <span v-if="ing.spec.note" class="ml-1 text-xs text-slate-500">({{ ing.spec.note }})</span>
-              <UTooltip v-if="ing.spec.auditNote" :text="ing.spec.auditNote">
-                <UIcon name="i-lucide-alert-triangle" class="inline-block ml-1 size-3.5 text-amber-500 align-text-bottom" />
-              </UTooltip>
             </td>
             <td
               v-if="calculated.hasBrutto"
@@ -195,9 +192,6 @@ function clearPortions() {
             <tr v-for="ing in sub.ingredients" :key="ing.spec.id">
               <td class="py-1.5 pl-4 pr-2 text-slate-800">
                 <span>{{ ing.spec.name }}</span>
-                <UTooltip v-if="ing.spec.auditNote" :text="ing.spec.auditNote">
-                  <UIcon name="i-lucide-alert-triangle" class="inline-block ml-1 size-3.5 text-amber-500 align-text-bottom" />
-                </UTooltip>
               </td>
               <td
                 v-if="sub.hasBrutto"

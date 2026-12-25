@@ -101,8 +101,7 @@ export const SEED_MAIN_DISHES: Dish[] = [
         name: 'Вырезка',
         category: 'meat',
         nettoPerPortion: 0.044,
-        cookedPerPortion: 0.025,
-        auditNote: 'В Обедах Липецк Вырезка, в Комбо — Карбонад'
+        cookedPerPortion: 0.025
       },
       { id: 'ketchup', name: 'Кетчуп', category: 'grocery', bruttoPerPortion: 0.0068, precision: 4 },
       { id: 'vinegar', name: 'Уксус', category: 'grocery', bruttoPerPortion: 0.0016, precision: 4 },
@@ -339,8 +338,7 @@ export const SEED_MAIN_DISHES: Dish[] = [
         name: 'Хлеб',
         category: 'grocery',
         bruttoPerPortion: 0.015,
-        nettoPerPortion: 0.025,
-        auditNote: 'Нетто (0.025) больше брутто (0.015) — с учётом размачивания'
+        nettoPerPortion: 0.025
       },
       { id: 'onion', name: 'Лук', category: 'vegetable', vegetableKey: 'onion', bruttoPerPortion: 0.02, nettoPerPortion: 0.016 },
       { id: 'egg', name: 'Яйцо', category: 'egg', bruttoPerPortion: 0.007, nettoPerPortion: 0.006 },

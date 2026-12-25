@@ -259,8 +259,8 @@ function sheetPortionsCount(sheet: ShiftSheet): number {
 
         <!-- Вкладки-листы смены -->
         <div class="border-t border-slate-100 bg-slate-50/70">
-          <div class="mx-auto flex max-w-6xl items-center gap-2 px-3 sm:px-4 py-2.5">
-            <div class="flex flex-1 items-center gap-2 overflow-x-auto pb-0.5">
+          <div class="mx-auto flex max-w-6xl flex-col gap-2 px-3 sm:px-4 py-2.5">
+            <div class="flex items-center gap-2 overflow-x-auto pb-0.5">
               <!-- Обычные листы смены -->
               <UTooltip
                 v-for="sheet in sheets"
@@ -325,26 +325,24 @@ function sheetPortionsCount(sheet: ShiftSheet): number {
               </UTooltip>
             </div>
 
-            <div class="flex shrink-0 items-center gap-2">
+            <!-- Строка действий со сменой -->
+            <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/70">
               <UButton
                 icon="i-lucide-layout-list"
                 size="lg"
                 color="primary"
                 variant="soft"
+                label="Из пресета"
                 @click="presetPickerOpen = true"
-              >
-                <span class="hidden sm:inline">Из пресета</span>
-              </UButton>
+              />
               <UButton
                 icon="i-lucide-plus"
                 size="lg"
                 color="neutral"
                 variant="outline"
-                aria-label="Новый лист"
+                label="Новый лист"
                 @click="openCreateSheet"
-              >
-                <span class="hidden sm:inline">Новый лист</span>
-              </UButton>
+              />
               <UButton
                 v-if="sheets.length > 0"
                 icon="i-lucide-rotate-ccw"
