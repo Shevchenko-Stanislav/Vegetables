@@ -19,8 +19,34 @@ onMounted(() => {
 const presetPickerOpen = ref(false)
 const quickCalcOpen = ref(false)
 const backupOpen = ref(false)
+const syncModalOpen = ref(false)
 const saveAsPresetOpen = ref(false)
 const saveAsPresetName = ref('')
+const syncToast = ref('')
+let syncToastTimer: ReturnType<typeof setTimeout> | null = null
+
+async function handleSyncButtonClick() {
+  if (!store.isSyncConfigured) {
+    syncModalOpen.value = true
+    return
+  }
+  try {
+    const ok = await store.syncNow({ silent: false })
+    if (ok && store.syncMessage) {
+      showSyncToast(store.syncMessage)
+    }
+  } catch {
+    syncModalOpen.value = true
+  }
+}
+
+function showSyncToast(msg: string) {
+  syncToast.value = msg
+  if (syncToastTimer) clearTimeout(syncToastTimer)
+  syncToastTimer = setTimeout(() => {
+    syncToast.value = ''
+  }, 3500)
+}
 
 // Конструктор (создание/редактирование листа или пресета)
 const builderOpen = ref(false)
@@ -211,6 +237,31 @@ function sheetPortionsCount(sheet: ShiftSheet): number {
           </div>
 
           <div class="flex items-center gap-2">
+            <!-- Синхронизация (GitHub Gist) -->
+            <UButton
+              icon="i-lucide-refresh-cw"
+              :color="store.syncStatus === 'error' ? 'error' : store.isSyncConfigured ? 'primary' : 'neutral'"
+              :variant="store.isSyncConfigured ? 'soft' : 'outline'"
+              size="lg"
+              :loading="store.syncStatus === 'syncing'"
+              :title="store.isSyncConfigured ? 'Синхронизировать с облаком' : 'Настроить синхронизацию ПК ↔ Телефон'"
+              aria-label="Синхронизировать"
+              @click="handleSyncButtonClick"
+            >
+              <span class="hidden sm:inline">Синхронизировать</span>
+            </UButton>
+
+            <UButton
+              v-if="store.isSyncConfigured"
+              icon="i-lucide-cloud-cog"
+              color="neutral"
+              variant="ghost"
+              size="lg"
+              title="Настройки синхронизации"
+              aria-label="Настройки синхронизации"
+              @click="syncModalOpen = true"
+            />
+
             <!-- Быстрый расчёт -->
             <UButton
               icon="i-lucide-calculator"
@@ -360,6 +411,23 @@ function sheetPortionsCount(sheet: ShiftSheet): number {
 
       <!-- Основное содержимое -->
       <main class="mx-auto max-w-6xl px-3 sm:px-4 pt-4">
+        <!-- Краткое уведомление о синхронизации -->
+        <div
+          v-if="syncToast"
+          class="mb-3 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-medium text-emerald-900"
+        >
+          <div class="flex items-center gap-2">
+            <UIcon name="i-lucide-cloud-check" class="size-4 text-emerald-600 shrink-0" />
+            <span>{{ syncToast }}</span>
+          </div>
+          <button
+            type="button"
+            class="text-emerald-700 hover:text-emerald-950"
+            @click="syncToast = ''"
+          >
+            <UIcon name="i-lucide-x" class="size-4" />
+          </button>
+        </div>
         <div v-if="!store.isReady" class="py-16 text-center text-sm text-slate-500">
           Загрузка данных смены...
         </div>
@@ -559,6 +627,8 @@ function sheetPortionsCount(sheet: ShiftSheet): number {
     />
 
     <QuickCalcModal v-model:open="quickCalcOpen" />
+
+    <SyncModal v-model:open="syncModalOpen" />
 
     <BackupModal v-model:open="backupOpen" />
 

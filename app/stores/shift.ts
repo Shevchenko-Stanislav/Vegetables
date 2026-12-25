@@ -12,6 +12,18 @@ import {
 import { DISH_MAP, SEED_PRESETS } from '~/data/seed'
 import { shiftRepository } from '~/repositories/shiftRepository'
 import { presetRepository } from '~/repositories/presetRepository'
+import {
+  clearGistSyncConfig,
+  createGistBundle,
+  fetchGistBundle,
+  loadGistSyncConfig,
+  mergeSyncBundles,
+  saveGistSyncConfig,
+  updateGistBundle,
+  type GistSyncConfig
+} from '~/utils/gistSync'
+
+let autoSyncTimer: ReturnType<typeof setTimeout> | null = null
 
 function makeId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -73,10 +85,17 @@ export const useShiftStore = defineStore('shift', {
     activeSheetId: '' as string,
     presets: [...SEED_PRESETS] as SheetPreset[],
     hideZeroPortions: false,
-    isReady: false
+    isReady: false,
+    syncConfig: null as GistSyncConfig | null,
+    syncStatus: 'idle' as 'idle' | 'syncing' | 'success' | 'error',
+    syncMessage: '' as string,
+    syncError: '' as string
   }),
 
   getters: {
+    isSyncConfigured(state): boolean {
+      return Boolean(state.syncConfig?.token)
+    },
     activeSummaryType(state): 'meat' | 'vegetables' | null {
       if (state.activeSheetId === SUMMARY_SHEET_MEAT_ID) return 'meat'
       if (state.activeSheetId === SUMMARY_SHEET_VEGETABLES_ID) return 'vegetables'
@@ -124,6 +143,7 @@ export const useShiftStore = defineStore('shift', {
           || lastId === SUMMARY_SHEET_VEGETABLES_ID
           || this.shift.sheets.some((s) => s.id === lastId)
         this.activeSheetId = isValidLastId ? lastId : (this.shift.sheets[0]?.id ?? '')
+        this.syncConfig = loadGistSyncConfig()
       } catch {
         if (!this.shift) {
           this.shift = createDefaultShift()
@@ -132,12 +152,175 @@ export const useShiftStore = defineStore('shift', {
       } finally {
         this.isReady = true
       }
+
+      if (this.syncConfig?.token && typeof navigator !== 'undefined' && navigator.onLine) {
+        this.syncNow({ silent: true })
+      }
     },
 
     async persistShift() {
       if (!this.shift) return
       this.shift.updatedAt = Date.now()
       await shiftRepository.saveShift(this.shift)
+      this.scheduleAutoSync()
+    },
+
+    scheduleAutoSync() {
+      if (!this.syncConfig?.token) return
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return
+      if (autoSyncTimer) clearTimeout(autoSyncTimer)
+      autoSyncTimer = setTimeout(() => {
+        autoSyncTimer = null
+        this.syncNow({ silent: true })
+      }, 2500)
+    },
+
+    async configureSync(token: string, gistId: string): Promise<{ gistId: string }> {
+      const cleanToken = token.trim()
+      const cleanGistId = gistId.trim()
+      if (!cleanToken) {
+        throw new Error('Введите GitHub токен')
+      }
+      this.syncConfig = {
+        token: cleanToken,
+        gistId: cleanGistId,
+        lastSyncedAt: this.syncConfig?.lastSyncedAt ?? null
+      }
+      saveGistSyncConfig(this.syncConfig)
+      await this.syncNow({ silent: false })
+      return { gistId: this.syncConfig.gistId }
+    },
+
+    disconnectSync() {
+      if (autoSyncTimer) {
+        clearTimeout(autoSyncTimer)
+        autoSyncTimer = null
+      }
+      clearGistSyncConfig()
+      this.syncConfig = null
+      this.syncStatus = 'idle'
+      this.syncMessage = ''
+      this.syncError = ''
+    },
+
+    async syncNow(options: { silent?: boolean } = {}): Promise<boolean> {
+      if (!this.syncConfig?.token) return false
+      if (this.syncStatus === 'syncing') return false
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (!options.silent) {
+          this.syncStatus = 'error'
+          this.syncError = 'Нет подключения к интернету. Все изменения сохранены локально.'
+        }
+        return false
+      }
+
+      this.syncStatus = 'syncing'
+      this.syncError = ''
+      if (!options.silent) this.syncMessage = ''
+
+      try {
+        const localPresetsAll = await presetRepository.listAllUserPresetsIncludingDeleted()
+        const localBundle: ExportBundle = {
+          version: 1,
+          exportedAt: Date.now(),
+          shift: this.shift ? JSON.parse(JSON.stringify(this.shift)) : null,
+          userPresets: localPresetsAll
+        }
+
+        // Если Gist ещё не создан — создаём новый приватный Gist
+        if (!this.syncConfig.gistId) {
+          const newGistId = await createGistBundle(this.syncConfig.token, localBundle)
+          this.syncConfig = {
+            ...this.syncConfig,
+            gistId: newGistId,
+            lastSyncedAt: Date.now()
+          }
+          saveGistSyncConfig(this.syncConfig)
+          this.syncStatus = 'success'
+          this.syncMessage = 'Облако создано и синхронизировано'
+          return true
+        }
+
+        // Иначе скачиваем и сливаем по Last-Write-Wins
+        const remoteBundle = await fetchGistBundle(this.syncConfig.token, this.syncConfig.gistId)
+        const merge = mergeSyncBundles(
+          { shift: localBundle.shift, userPresets: localBundle.userPresets },
+          remoteBundle
+            ? {
+                shift: remoteBundle.shift ?? null,
+                userPresets: Array.isArray(remoteBundle.userPresets) ? remoteBundle.userPresets : []
+              }
+            : null
+        )
+
+        if (merge.shouldUpdateLocalPresets) {
+          await presetRepository.importUserPresets(merge.mergedPresets)
+          this.presets = await presetRepository.listAll()
+        }
+
+        if (merge.shouldUpdateLocalShift && merge.mergedShift) {
+          const sanitizedSheets: ShiftSheet[] = (Array.isArray(merge.mergedShift.sheets) ? merge.mergedShift.sheets : [])
+            .map((s) => ({
+              id: s.id || makeId(),
+              title: s.title || 'Лист',
+              pool: s.pool || 'mixed',
+              presetId: s.presetId,
+              showVegetablesSummary: Boolean(s.showVegetablesSummary),
+              items: (Array.isArray(s.items) ? s.items : [])
+                .filter((i) => Boolean(DISH_MAP[i.dishId]))
+                .slice(0, MAX_DISHES_PER_SHEET)
+                .map((i) => ({
+                  dishId: i.dishId,
+                  portions: typeof i.portions === 'number' && !Number.isNaN(i.portions) ? i.portions : null
+                }))
+            }))
+            .filter((s) => s.items.length > 0)
+
+          this.shift = {
+            id: merge.mergedShift.id || makeId(),
+            name: merge.mergedShift.name || 'Рабочая смена',
+            sheets: sanitizedSheets,
+            updatedAt: merge.mergedShift.updatedAt || Date.now(),
+            deletedAt: null
+          }
+          await shiftRepository.saveShift(this.shift)
+
+          const stillValid = this.activeSheetId === SUMMARY_SHEET_MEAT_ID
+            || this.activeSheetId === SUMMARY_SHEET_VEGETABLES_ID
+            || this.shift.sheets.some((s) => s.id === this.activeSheetId)
+          if (!stillValid) {
+            this.setActiveSheet(this.shift.sheets[0]?.id ?? '')
+          }
+        }
+
+        if (merge.shouldPushRemote) {
+          const mergedBundle: ExportBundle = {
+            version: 1,
+            exportedAt: Date.now(),
+            shift: this.shift ? JSON.parse(JSON.stringify(this.shift)) : null,
+            userPresets: merge.mergedPresets
+          }
+          await updateGistBundle(this.syncConfig.token, this.syncConfig.gistId, mergedBundle)
+        }
+
+        this.syncConfig = {
+          ...this.syncConfig,
+          lastSyncedAt: Date.now()
+        }
+        saveGistSyncConfig(this.syncConfig)
+        this.syncStatus = 'success'
+        this.syncMessage = merge.shouldUpdateLocalShift || merge.shouldUpdateLocalPresets
+          ? 'Данные обновлены из облака'
+          : merge.shouldPushRemote
+            ? 'Изменения отправлены в облако'
+            : 'Всё актуально'
+        return true
+      } catch (e) {
+        this.syncStatus = 'error'
+        this.syncError = e instanceof Error ? e.message : 'Ошибка синхронизации с GitHub Gist'
+        if (!options.silent) throw e
+        return false
+      }
     },
 
     setActiveSheet(sheetId: string) {
@@ -293,6 +476,7 @@ export const useShiftStore = defineStore('shift', {
         showVegetablesSummary: sheet.showVegetablesSummary
       })
       this.presets = await presetRepository.listAll()
+      this.scheduleAutoSync()
     },
 
     async saveUserPreset(payload: {
@@ -312,11 +496,13 @@ export const useShiftStore = defineStore('shift', {
         showVegetablesSummary: payload.showVegetablesSummary
       })
       this.presets = await presetRepository.listAll()
+      this.scheduleAutoSync()
     },
 
     async deleteUserPreset(id: string) {
       await presetRepository.softDeleteUserPreset(id)
       this.presets = await presetRepository.listAll()
+      this.scheduleAutoSync()
     },
 
     async buildExportBundle(): Promise<ExportBundle> {

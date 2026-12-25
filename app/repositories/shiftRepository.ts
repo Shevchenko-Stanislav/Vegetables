@@ -73,7 +73,7 @@ export const shiftRepository = {
   async saveShift(shift: ActiveShift): Promise<void> {
     const plain: ActiveShift = JSON.parse(JSON.stringify({
       ...shift,
-      updatedAt: Date.now(),
+      updatedAt: shift.updatedAt || Date.now(),
       deletedAt: null
     }))
 

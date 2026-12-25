@@ -4,20 +4,20 @@ import { SEED_PRESETS } from '~/data/seed'
 
 const LS_PRESETS_KEY = 'vegetables-ttk:user-presets:v1'
 
-function readLocalPresets(): SheetPreset[] {
+function readLocalPresetsRaw(): SheetPreset[] {
   if (typeof localStorage === 'undefined') return []
   try {
     const raw = localStorage.getItem(LS_PRESETS_KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter((p: SheetPreset) => p && !p.isSystem && p.deletedAt === null)
+    return parsed.filter((p: SheetPreset) => p && !p.isSystem)
   } catch {
     return []
   }
 }
 
-function writeLocalPresets(presets: SheetPreset[]): void {
+function writeLocalPresetsRaw(presets: SheetPreset[]): void {
   if (typeof localStorage === 'undefined') return
   try {
     localStorage.setItem(LS_PRESETS_KEY, JSON.stringify(presets))
@@ -32,20 +32,19 @@ export const presetRepository = {
     return [...userPresets, ...SEED_PRESETS]
   },
 
-  async listUserPresets(): Promise<SheetPreset[]> {
-    const localPresets = readLocalPresets()
+  async listAllUserPresetsIncludingDeleted(): Promise<SheetPreset[]> {
+    const localPresets = readLocalPresetsRaw()
     let idbPresets: SheetPreset[] = []
 
     try {
       const db = getDb()
       idbPresets = await db.presets
-        .filter((p) => p.deletedAt === null && !p.isSystem)
+        .filter((p) => !p.isSystem)
         .toArray()
     } catch {
       // Fallback к localStorage
     }
 
-    // Объединяем по id, выбирая более свежую запись
     const merged = new Map<string, SheetPreset>()
     for (const p of [...idbPresets, ...localPresets]) {
       const prev = merged.get(p.id)
@@ -59,6 +58,11 @@ export const presetRepository = {
     return result
   },
 
+  async listUserPresets(): Promise<SheetPreset[]> {
+    const all = await this.listAllUserPresetsIncludingDeleted()
+    return all.filter((p) => p.deletedAt === null)
+  },
+
   async saveUserPreset(preset: Omit<SheetPreset, 'isSystem' | 'updatedAt' | 'deletedAt'>): Promise<SheetPreset> {
     const record: SheetPreset = JSON.parse(JSON.stringify({
       ...preset,
@@ -67,8 +71,8 @@ export const presetRepository = {
       deletedAt: null
     }))
 
-    const currentLocal = readLocalPresets().filter((p) => p.id !== record.id)
-    writeLocalPresets([record, ...currentLocal])
+    const currentLocal = readLocalPresetsRaw().filter((p) => p.id !== record.id)
+    writeLocalPresetsRaw([record, ...currentLocal])
 
     try {
       const db = getDb()
@@ -80,8 +84,12 @@ export const presetRepository = {
   },
 
   async softDeleteUserPreset(id: string): Promise<void> {
-    const currentLocal = readLocalPresets().filter((p) => p.id !== id)
-    writeLocalPresets(currentLocal)
+    const now = Date.now()
+    const currentLocal = readLocalPresetsRaw()
+    const updatedLocal = currentLocal.map((p) =>
+      p.id === id ? { ...p, updatedAt: now, deletedAt: now } : p
+    )
+    writeLocalPresetsRaw(updatedLocal)
 
     try {
       const db = getDb()
@@ -89,8 +97,8 @@ export const presetRepository = {
       if (!existing || existing.isSystem) return
       await db.presets.put({
         ...existing,
-        updatedAt: Date.now(),
-        deletedAt: Date.now()
+        updatedAt: now,
+        deletedAt: now
       })
     } catch {
       // ignore
@@ -99,7 +107,7 @@ export const presetRepository = {
 
   async importUserPresets(presets: SheetPreset[]): Promise<void> {
     const now = Date.now()
-    const localMap = new Map(readLocalPresets().map((p) => [p.id, p]))
+    const localMap = new Map(readLocalPresetsRaw().map((p) => [p.id, p]))
 
     for (const p of presets) {
       if (p.isSystem) continue
@@ -111,11 +119,7 @@ export const presetRepository = {
       }))
       const prevLocal = localMap.get(normalized.id)
       if (!prevLocal || normalized.updatedAt >= prevLocal.updatedAt) {
-        if (normalized.deletedAt === null) {
-          localMap.set(normalized.id, normalized)
-        } else {
-          localMap.delete(normalized.id)
-        }
+        localMap.set(normalized.id, normalized)
       }
       try {
         const db = getDb()
@@ -128,6 +132,6 @@ export const presetRepository = {
       }
     }
 
-    writeLocalPresets(Array.from(localMap.values()))
+    writeLocalPresetsRaw(Array.from(localMap.values()))
   }
 }
